@@ -17,7 +17,7 @@
   [dismissableMask]="true"
   [visible]="dialogOpen()"
   (visibleChange)="dialogOpen.set($event)"
-  styleClass="max-w-[min(100vw-2rem,24rem)] max-h-[min(92vh,32rem)] [&_.p-dialog-content]:overflow-y-auto [&_.p-dialog-content]:p-3 [&_.p-dialog-header]:px-3 [&_.p-dialog-header]:pb-2 [&_.p-dialog-header]:pt-3"
+  styleClass="w-[min(100vw-1rem,40rem)] max-h-[calc(100dvh-1rem)] [&_.p-dialog-content]:overflow-hidden [&_.p-dialog-content]:p-2.5 [&_.p-dialog-header]:px-3 [&_.p-dialog-header]:pb-1.5 [&_.p-dialog-header]:pt-2.5"
 >
   @if (dialogOpen()) {
     <lib-message-composer

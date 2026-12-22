@@ -6,6 +6,7 @@ import {
   PlatformMessageHistoryPanelComponent,
   PlatformWelcomeLastMessageService,
   RemoteStandaloneMessagingBannerComponent,
+  SameOriginTransferBannerComponent,
   WELCOME_REMOTE_PARTICIPANT_ID,
 } from '@nx-mf-df/common-ui-lib';
 
@@ -16,6 +17,7 @@ import { NxWelcome } from './nx-welcome';
     NxWelcome,
     RouterModule,
     Toast,
+    SameOriginTransferBannerComponent,
     RemoteStandaloneMessagingBannerComponent,
     PlatformMessageHistoryPanelComponent,
   ],

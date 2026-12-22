@@ -48,6 +48,7 @@ describe('platform-message-replay.storage', () => {
     });
     appendPlatformMessageForReplay(broadcast);
     expect(peekReplayMessagesForParticipant('mf_remote_a')).toHaveLength(1);
+    expect(peekReplayMessagesForParticipant('mf_remote_d')).toHaveLength(1);
     expect(peekReplayMessagesForParticipant('main-host')).toHaveLength(1);
   });
 

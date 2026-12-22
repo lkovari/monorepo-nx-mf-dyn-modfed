@@ -1,6 +1,10 @@
 import { BusPolicyError, createBus } from '@lkovari/microfrontend-platform-communication/core';
 
 import { createDemoShellH2rQuery } from './demo-shell-h2r-query/demo-shell-h2r-query.factory';
+import {
+  DEMO_SHELL_H2R_COMMAND,
+  DEMO_SHELL_H2R_COMMAND_ACK,
+} from './demo-shell-h2r-command/message-names';
 import { DEMO_SHELL_H2R_QUERY } from './demo-shell-h2r-query/message-names';
 import {
   DEMO_SHELL_H2R_QUERY_RESULT,
@@ -9,6 +13,7 @@ import {
   MF_REMOTE_A_ID,
   MF_REMOTE_B_ID,
   MF_REMOTE_C_ID,
+  MF_REMOTE_D_ID,
   SHELL_HOST_ID,
 } from './participant-ids';
 import {
@@ -36,6 +41,7 @@ describe('platformMessagingTopicRegistrations', () => {
     );
     expect(entry?.allowedPublishers).toEqual([SHELL_HOST_ID]);
     expect(entry?.allowedSubscribers).toContain(MF_REMOTE_A_ID);
+    expect(entry?.allowedSubscribers).toContain(MF_REMOTE_D_ID);
     expect(entry?.allowedSubscribers).not.toContain(SHELL_HOST_ID);
   });
 
@@ -47,8 +53,20 @@ describe('platformMessagingTopicRegistrations', () => {
       MF_REMOTE_A_ID,
       MF_REMOTE_B_ID,
       MF_REMOTE_C_ID,
+      MF_REMOTE_D_ID,
     ]);
     expect(entry?.allowedSubscribers).toEqual([SHELL_HOST_ID]);
+  });
+
+  it('allows Remote D to subscribe to demo commands and publish acks', () => {
+    const command = platformMessagingTopicRegistrations.find(
+      (topic) => topic.messageName === DEMO_SHELL_H2R_COMMAND,
+    );
+    const ack = platformMessagingTopicRegistrations.find(
+      (topic) => topic.messageName === DEMO_SHELL_H2R_COMMAND_ACK,
+    );
+    expect(command?.allowedSubscribers).toContain(MF_REMOTE_D_ID);
+    expect(ack?.allowedPublishers).toContain(MF_REMOTE_D_ID);
   });
 
   it('pins message versions to 1 for every topic', () => {

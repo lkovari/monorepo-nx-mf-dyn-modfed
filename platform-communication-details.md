@@ -394,7 +394,7 @@ provideBus({
   allowUnregisteredMessageNames: false,
 }),
 provideHostBridge({
-  remotes: [MF_REMOTE_A_ID, MF_REMOTE_B_ID, MF_REMOTE_C_ID],
+  remotes: [MF_REMOTE_A_ID, MF_REMOTE_B_ID, MF_REMOTE_C_ID, MF_REMOTE_D_ID],
   onConflict: 'return-existing',
 }),
 { provide: PLATFORM_PARTICIPANT_ID, useValue: SHELL_HOST_ID },
@@ -424,7 +424,9 @@ Remotes loaded into the **same** page runtime as the shell should **not** constr
 2. Prefer **`isValidMfeBridgeHandle`** or this repo’s **`getUsableWindowBridge()`** before use.
 3. Use **`handle.getBus()`** for `publish` / `subscribe` / `request`, **or** `tryPublish` if you must avoid throws (validation → **`Nack`** with **`errorCode: 'delivery'`**, dedupe → **`'dedupe'`**).
 
-**`subscriberId` contract:** Pass `{ subscriberId: '<remote-id>' }` matching host **`provideHostBridge({ remotes })`** and **`target`** on directed messages. This repo uses **`mf_remote_a`**, **`mf_remote_b`**, **`mf_remote_c`**.
+**`subscriberId` contract:** Pass `{ subscriberId: '<remote-id>' }` matching host **`provideHostBridge({ remotes })`** and **`target`** on directed messages. This repo uses **`mf_remote_a`**, **`mf_remote_b`**, **`mf_remote_c`**, and **`mf_remote_d`**. For A/B/C the `remotes` list is the federated SameOrigin participants. For D it is metadata only: D does not attach to `window.__MFE_BRIDGE__`.
+
+**Remote D:** iframe app on port **4204**. It is not a Native Federation remote. Host and D use CrossOrigin transport (`createCrossOriginTransport` + `createTransportBus`) with an exact `peerOrigin`. A/B/C stay on the default in-process SameOrigin bridge. Query and command handlers for D run inside the iframe app. The host shell stays `main-host` on `/mf_remote_d`.
 
 **Handlers:** Subscribe with **`(message: MessageBase) => void`** and **`yourSchema.safeParse(message)`** — see **`registerPlatformMessageHandler`** in `contracts-platform-messaging`.
 
@@ -538,10 +540,10 @@ Published code is built from **`mfe-platform-communication/`**:
 | `messageName` | Publishers (registry) | Subscribers |
 |---------------|----------------------|-------------|
 | `platform.message.v1` | all participants | all participants |
-| `demo:shell:h2r:query` | `main-host` | `mf_remote_a/b/c` |
+| `demo:shell:h2r:query` | `main-host` | `mf_remote_a/b/c/d` |
 | `demo:shell:h2r:query:result` | remotes | `main-host` |
 
-Native Federation: remotes expose a root component into **`main-host`** routes; one tab, one bus, one **`window.__MFE_BRIDGE__`**.
+Native Federation: remotes A/B/C expose a root component into **`main-host`** routes; those participants share one tab, one bus, one **`window.__MFE_BRIDGE__`**. Remote D is an iframe with its own bus and CrossOrigin transport.
 
 ---
 

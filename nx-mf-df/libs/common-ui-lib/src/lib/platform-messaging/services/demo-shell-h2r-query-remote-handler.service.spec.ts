@@ -122,6 +122,58 @@ describe('DemoShellH2rQueryRemoteHandlerService', () => {
     expect(handlers.has(`${DEMO_SHELL_H2R_QUERY}:${MF_REMOTE_C_ID}`)).toBe(
       true,
     );
+    expect(handlers.has(`${DEMO_SHELL_H2R_QUERY}:mf_remote_d`)).toBe(false);
+  });
+
+  it('subscribes mf_remote_d when PLATFORM_PARTICIPANT_ID is Remote D', () => {
+    TestBed.resetTestingModule();
+    handlers = new Map();
+    const publish = vi.fn();
+    const dBus = {
+      subscribe: (
+        messageName: string,
+        handler: (message: unknown) => void,
+        opts: { subscriberId: string },
+      ) => {
+        handlers.set(`${messageName}:${opts.subscriberId}`, handler);
+        return vi.fn();
+      },
+      publish,
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        DemoShellH2rQueryRemoteHandlerService,
+        DemoQueryQueueService,
+        RemotePlatformBusService,
+        { provide: BUS_TOKEN, useValue: dBus },
+        { provide: PLATFORM_PARTICIPANT_ID, useValue: 'mf_remote_d' },
+        {
+          provide: Router,
+          useValue: {
+            url: '/',
+            events: new Subject().asObservable(),
+          },
+        },
+      ],
+    });
+    TestBed.inject(DemoShellH2rQueryRemoteHandlerService);
+    expect(handlers.has(`${DEMO_SHELL_H2R_QUERY}:mf_remote_d`)).toBe(true);
+    expect(handlers.has(`${DEMO_SHELL_H2R_QUERY}:${MF_REMOTE_A_ID}`)).toBe(
+      false,
+    );
+    const handler = handlers.get(`${DEMO_SHELL_H2R_QUERY}:mf_remote_d`);
+    const query = createDemoShellH2rQuery({
+      source: 'main-host',
+      target: 'mf_remote_d',
+      payload: { q: 'Hello D?' },
+    });
+    handler?.(query);
+    const queue = TestBed.inject(DemoQueryQueueService);
+    expect(queue.submitResponse('Hi from D')).toBe(true);
+    const result = publish.mock.calls[0]?.[0];
+    expect(result.causationId).toBe(query.messageId);
+    expect(result.correlationId).toBe(query.correlationId);
+    expect(result.source).toBe('mf_remote_d');
   });
 
   it('uses PLATFORM_PARTICIPANT_ID when set on standalone remote', () => {

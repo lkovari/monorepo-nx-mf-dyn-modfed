@@ -101,6 +101,18 @@ describe('DemoQueryQueueService', () => {
     expect(incoming?.status).toBe('awaiting-response');
   });
 
+  it('stores the remote answer on a completed outgoing entry', () => {
+    const req = createDemoShellH2rQuery({
+      source: 'main-host',
+      target: 'mf_remote_d',
+      payload: { q: 'Hello D?' },
+    });
+    service.recordOutgoing(req);
+    service.completeOutgoing(req.messageId, 'Hi from D');
+    expect(service.entries()[0]?.status).toBe('completed');
+    expect(service.entries()[0]?.answer).toBe('Hi from D');
+  });
+
   it('failOutgoing only updates outgoing entries', () => {
     const req = createDemoShellH2rQuery({
       source: 'main-host',

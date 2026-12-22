@@ -5,8 +5,10 @@ import { NavigationEnd, Router, RouterModule } from '@angular/router';
 import { filter, map } from 'rxjs';
 import {
   DemoShellH2rQuerySuiteComponent,
+  MF_REMOTE_D_ID,
   PlatformMessagingTriggerComponent,
   resolvePlatformParticipantIdFromPath,
+  SHELL_HOST_ID,
 } from '@nx-mf-df/common-ui-lib';
 
 @Component({
@@ -34,7 +36,11 @@ export class Header {
     { initialValue: this.router.url.split('?')[0] ?? '' },
   );
 
-  protected readonly composerParticipantId = computed(() =>
-    resolvePlatformParticipantIdFromPath(this.urlPath()),
-  );
+  protected readonly composerParticipantId = computed(() => {
+    const participantId = resolvePlatformParticipantIdFromPath(this.urlPath());
+    if (participantId === MF_REMOTE_D_ID) {
+      return SHELL_HOST_ID;
+    }
+    return participantId;
+  });
 }

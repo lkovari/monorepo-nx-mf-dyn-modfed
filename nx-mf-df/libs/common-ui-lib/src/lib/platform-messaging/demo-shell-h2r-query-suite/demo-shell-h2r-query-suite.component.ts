@@ -18,6 +18,7 @@ import {
   MF_REMOTE_A_ID,
   MF_REMOTE_B_ID,
   MF_REMOTE_C_ID,
+  MF_REMOTE_D_ID,
   SHELL_HOST_ID,
 } from '@nx-mf-df/contracts-platform-messaging';
 import { MessageService } from 'primeng/api';
@@ -52,6 +53,8 @@ const COMMAND_ACK_TIMEOUT_MS = 5_000;
 export class DemoShellH2rQuerySuiteComponent {
   readonly bridgeAvailable = input(true);
 
+  readonly replyOnly = input(false);
+
   private readonly bus = inject(BUS_TOKEN, { optional: true });
   private readonly messages = inject(MessageService);
   private readonly queue = inject(DemoQueryQueueService);
@@ -60,6 +63,7 @@ export class DemoShellH2rQuerySuiteComponent {
     { label: 'Remote A', value: MF_REMOTE_A_ID },
     { label: 'Remote B', value: MF_REMOTE_B_ID },
     { label: 'Remote C', value: MF_REMOTE_C_ID },
+    { label: 'Remote D', value: MF_REMOTE_D_ID },
   ];
 
   protected selectedTarget = MF_REMOTE_A_ID;
@@ -146,6 +150,8 @@ export class DemoShellH2rQuerySuiteComponent {
       timeoutMs: REQUEST_TIMEOUT_MS,
     });
     this.queue.recordOutgoing(req);
+    this.closeRequestDialog();
+    this.questionText = '';
     void bus
       .request(req, undefined, demoShellH2rQueryResultSchema)
       .then((res) => {
@@ -153,15 +159,13 @@ export class DemoShellH2rQuerySuiteComponent {
         if (!parsed.success) {
           return;
         }
-        this.queue.completeOutgoing(req.messageId);
+        this.queue.completeOutgoing(req.messageId, parsed.data.payload.answer);
         this.messages.add({
           severity: 'success',
           summary: DEMO_SHELL_H2R_QUERY,
           detail: `${target}: ${parsed.data.payload.answer}`,
           life: 8000,
         });
-        this.closeRequestDialog();
-        this.questionText = '';
       })
       .catch(() => {
         this.queue.failOutgoing(req.messageId);

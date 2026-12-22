@@ -11,18 +11,25 @@ The workspace lives under [`nx-mf-df/`](nx-mf-df/). All application and library 
 | Piece | Role |
 |--------|------|
 | **`main-host`** (port 4200) | Shell: layout, routing, owns the platform bus and `window.__MFE_BRIDGE__` |
-| **`mf_remote_a` / `b` / `c`** (4201–4203) | Federated remotes loaded into the shell by route |
+| **`mf_remote_a` / `b` / `c`** (4201–4203) | Federated remotes loaded into the shell by route. UI label: **SameOrigin** |
+| **`mf_remote_d`** (4204) | Iframe remote with its own Angular bootstrap and CrossOrigin `postMessage` transport. UI label: **CrossOrigin** |
 | **`@nx-mf-df/contracts-platform-messaging`** | Versioned Zod contracts, participant IDs, bus validators, topic registry |
 | **`@nx-mf-df/common-ui-lib`** | Shared UI, PrimeNG setup, platform messaging adapters and demo UI |
 | **`@lkovari/microfrontend-platform-communication`** | npm package: in-process bus, host bridge, Angular providers |
 
-Remotes are loaded with **Native Federation** (`@angular-architects/native-federation`). They expose only their root component into the host; they do **not** bootstrap a separate Angular app inside the federated shell page. Cross-MFE messaging therefore uses the **host’s** shared bus via `window.__MFE_BRIDGE__`.
+Remotes A/B/C are loaded with **Native Federation** (`@angular-architects/native-federation`). They expose only their root component into the host; they do **not** bootstrap a separate Angular app inside the federated shell page. Cross-MFE messaging therefore uses the **host’s** shared bus via `window.__MFE_BRIDGE__`. That path is labeled **SameOrigin** in the UI.
+
+Remote D is **not** in `federation.manifest.json`. The host embeds it in an iframe. D bootstraps its own Angular app, local bus, and `createCrossOriginTransport` + `createTransportBus`. The host wraps its existing bus with the same CrossOrigin transport after the iframe is ready. `peerOrigin` is always the exact origin, never `'*'`. The bridge token is never placed in the iframe URL.
+
+On localhost, host `4200` and D `4204` are different origins. On GitHub Pages they share an origin and use different paths; CrossOrigin `postMessage` still uses `location.origin`.
 
 ---
 
 ## Architecture (communication)
 
-One physical bus per browser tab. The host creates it; remotes attach through the global bridge handle. Isolated `createBus()` instances in different bundles do **not** see each other.
+Federated remotes A/B/C share one physical bus per browser tab. The host creates it; those remotes attach through the global bridge handle. Isolated `createBus()` instances in different bundles do **not** see each other.
+
+Remote D runs in an iframe with its own bus. The host and D exchange messages through CrossOrigin `postMessage` transport. Broadcast is forwarded on both paths.
 
 ```mermaid
 flowchart TB
@@ -30,7 +37,7 @@ flowchart TB
     direction TB
     appConfig["app.config.ts"]
     provideBus["provideBus(appId: main-host, validators, TopicRegistry, dedupe)"]
-    provideBridge["provideHostBridge(remotes: mf_remote_a/b/c)"]
+    provideBridge["provideHostBridge(remotes: mf_remote_a/b/c/d)"]
     bridge["window.__MFE_BRIDGE__\n(MfeBridgeHandle)"]
     appConfig --> provideBus --> provideBridge --> bridge
   end
@@ -64,6 +71,7 @@ flowchart TB
   end
 
   subgraph remotes ["mf_remote_a / b / c (federated components)"]
+
     participantToken["PLATFORM_PARTICIPANT_ID"]
     listenerBoot["providePlatformMessageListenerBootstrap"]
     queryBoot["provideDemoShellH2rQueryRemoteHandlerBootstrap"]
@@ -91,6 +99,7 @@ These strings are **agreed explicitly** in code (not inferred from federation bu
 | `mf_remote_a` | Remote A `subscriberId` when subscribed on route `/mf_remote_a` |
 | `mf_remote_b` | Remote B |
 | `mf_remote_c` | Remote C |
+| `mf_remote_d` | Remote D (iframe, CrossOrigin) |
 
 `provideHostBridge({ remotes: [...] })` lists the same IDs as metadata. Routing uses optional `target` on messages plus each subscription’s `subscriberId`.
 
@@ -139,7 +148,7 @@ Commands and other message kinds are **not** mixed into `platform.message.v1`; e
 3. When the query is delivered, **Reply to demo query** opens automatically: shows sender, target, received question; user types **response** → **Send response**.
 4. Handler publishes `demo:shell:h2r:query:result`; shell request completes; success toast shows the answer text.
 
-On the integrated shell, the “remote” handler runs in the host process (subscribes as `mf_remote_a`, `mf_remote_b`, and `mf_remote_c`) so the reply dialog works even when remotes are only lazy-loaded routes.
+On the integrated shell, the “remote” handler runs in the host process (subscribes as `mf_remote_a`, `mf_remote_b`, and `mf_remote_c`) so the reply dialog works even when remotes are only lazy-loaded routes. Remote D handles queries and commands inside its own iframe app. The host does not subscribe as `mf_remote_d`.
 
 ### Demo Queue — user flow
 
@@ -179,6 +188,7 @@ pnpm install
 | `mf_remote_a` | application (remote) | 4201 |
 | `mf_remote_b` | application (remote) | 4202 |
 | `mf_remote_c` | application (remote) | 4203 |
+| `mf_remote_d` | application (iframe remote) | 4204 |
 | `common-ui-lib` | library | — |
 | `contracts-platform-messaging` | library | — |
 | `main-host-e2e`, `mf_remote_*-e2e` | Playwright e2e | — |
@@ -193,14 +203,16 @@ Defined in `nx-mf-df/package.json` (wrappers around `nx run` / `run-many`):
 | `pnpm start:remote-a` | `nx run mf_remote_a:serve` |
 | `pnpm start:remote-b` | `nx run mf_remote_b:serve` |
 | `pnpm start:remote-c` | `nx run mf_remote_c:serve` |
+| `pnpm start:remote-d` | `nx run mf_remote_d:serve` |
 | `pnpm start:all` | `node scripts/start-all.mjs` — remotes first, then host |
 | `pnpm build:common-ui-lib` | `nx run common-ui-lib:build` |
 | `pnpm build:main-host` | `nx run main-host:build` |
 | `pnpm build:mf_remote_a` | `nx run mf_remote_a:build` |
 | `pnpm build:mf_remote_b` | `nx run mf_remote_b:build` |
 | `pnpm build:mf_remote_c` | `nx run mf_remote_c:build` |
+| `pnpm build:mf_remote_d` | `nx run mf_remote_d:build` |
 | `pnpm build-libs:all` | `nx run-many -t build --projects=common-ui-lib` |
-| `pnpm build-apps:all` | `nx run-many -t build --projects=main-host,mf_remote_a,mf_remote_b,mf_remote_c` |
+| `pnpm build-apps:all` | `nx run-many -t build --projects=main-host,mf_remote_a,mf_remote_b,mf_remote_c,mf_remote_d` |
 | `pnpm build:all` | `nx run-many -t build --all` |
 | `pnpm gh-build` | Production build + GitHub Pages asset prep (`scripts/gh-build.mjs`) |
 | `pnpm gh-stage` | Stage `dist` for deploy (`scripts/gh-stage.mjs`) |
@@ -214,8 +226,8 @@ Running every app with a single `nx run-many -t serve` on several long-running N
 
 #### How `start-all.mjs` works
 
-1. Spawns `mf_remote_c`, then `mf_remote_b`, then `mf_remote_a` (2s stagger), with `NX_TUI=false`.
-2. Polls ports **4203**, **4202**, **4201** until open (up to 3 minutes).
+1. Spawns `mf_remote_d`, then `mf_remote_c`, then `mf_remote_b`, then `mf_remote_a` (2s stagger), with `NX_TUI=false`.
+2. Polls ports **4204**, **4203**, **4202**, **4201** until open (up to 3 minutes).
 3. Starts `main-host`; on SIGINT/SIGTERM kills all children.
 
 ### Useful Nx commands

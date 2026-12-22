@@ -1,16 +1,22 @@
 import {
+  APP_INITIALIZER,
   ApplicationConfig,
   provideBrowserGlobalErrorListeners,
 } from '@angular/core';
 import { provideAnimationsAsync } from '@angular/platform-browser/animations/async';
 import { provideRouter } from '@angular/router';
-import { provideBus, provideHostBridge } from '@lkovari/microfrontend-platform-communication/angular';
+import {
+  HOST_BRIDGE_TOKEN,
+  provideBus,
+  provideHostBridge,
+} from '@lkovari/microfrontend-platform-communication/angular';
 import { MessageService } from 'primeng/api';
 import {
   createPlatformMessagingTopicRegistry,
   MF_REMOTE_A_ID,
   MF_REMOTE_B_ID,
   MF_REMOTE_C_ID,
+  MF_REMOTE_D_ID,
   PLATFORM_BRIDGE_ACCESS_TOKEN,
   platformMessagingValidators,
   PLATFORM_PARTICIPANT_ID,
@@ -41,10 +47,16 @@ export const appConfig: ApplicationConfig = {
       allowUnregisteredMessageNames: false,
     }),
     provideHostBridge({
-      remotes: [MF_REMOTE_A_ID, MF_REMOTE_B_ID, MF_REMOTE_C_ID],
+      remotes: [MF_REMOTE_A_ID, MF_REMOTE_B_ID, MF_REMOTE_C_ID, MF_REMOTE_D_ID],
       onConflict: 'return-existing',
       accessToken: PLATFORM_BRIDGE_ACCESS_TOKEN,
     }),
+    {
+      provide: APP_INITIALIZER,
+      multi: true,
+      useFactory: () => () => undefined,
+      deps: [HOST_BRIDGE_TOKEN],
+    },
     provideWorkspacePrimeNG(),
     MessageService,
     { provide: PLATFORM_PARTICIPANT_ID, useValue: SHELL_HOST_ID },

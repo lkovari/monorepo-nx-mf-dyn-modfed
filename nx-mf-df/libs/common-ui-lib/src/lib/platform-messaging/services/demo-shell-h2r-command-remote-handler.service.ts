@@ -18,6 +18,7 @@ import {
   MF_REMOTE_A_ID,
   MF_REMOTE_B_ID,
   MF_REMOTE_C_ID,
+  MF_REMOTE_D_ID,
   registerPlatformMessageHandler,
   resolvePlatformParticipantIdFromPath,
 } from '@nx-mf-df/contracts-platform-messaging';
@@ -158,12 +159,19 @@ export class DemoShellH2rCommandRemoteHandlerService {
   }
 }
 
+type CommandHandlerParticipantId =
+  | typeof MF_REMOTE_A_ID
+  | typeof MF_REMOTE_B_ID
+  | typeof MF_REMOTE_C_ID
+  | typeof MF_REMOTE_D_ID;
+
 function isRemoteParticipantId(
   value: string | null | undefined,
-): value is (typeof REMOTE_PARTICIPANT_IDS)[number] {
+): value is CommandHandlerParticipantId {
   return (
     value === MF_REMOTE_A_ID ||
     value === MF_REMOTE_B_ID ||
-    value === MF_REMOTE_C_ID
+    value === MF_REMOTE_C_ID ||
+    value === MF_REMOTE_D_ID
   );
 }

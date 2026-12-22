@@ -6,11 +6,14 @@ export const MF_REMOTE_B_ID = 'mf_remote_b';
 
 export const MF_REMOTE_C_ID = 'mf_remote_c';
 
+export const MF_REMOTE_D_ID = 'mf_remote_d';
+
 export const ALL_PARTICIPANT_IDS = [
   SHELL_HOST_ID,
   MF_REMOTE_A_ID,
   MF_REMOTE_B_ID,
   MF_REMOTE_C_ID,
+  MF_REMOTE_D_ID,
 ] as const;
 
 export type PlatformParticipantId = (typeof ALL_PARTICIPANT_IDS)[number];
@@ -28,6 +31,9 @@ export function resolvePlatformParticipantIdFromPath(
   }
   if (top === MF_REMOTE_C_ID) {
     return MF_REMOTE_C_ID;
+  }
+  if (top === MF_REMOTE_D_ID) {
+    return MF_REMOTE_D_ID;
   }
   return SHELL_HOST_ID;
 }

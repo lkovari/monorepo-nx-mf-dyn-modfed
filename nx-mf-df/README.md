@@ -1,5 +1,7 @@
 # NxMfDf
 
+Angular 21 + Nx microfrontend PoC. `main-host` (4200) loads federated remotes A/B/C (4201–4203) with Native Federation. Remote D (4204) runs in an iframe and uses CrossOrigin `postMessage` transport. See the repository root `README.md` for communication details.
+
 <a alt="Nx logo" href="https://nx.dev" target="_blank" rel="noreferrer"><img src="https://raw.githubusercontent.com/nrwl/nx/master/images/nx-logo.png" width="45"></a>
 
 ✨ Your new, shiny [Nx workspace](https://nx.dev) is ready ✨.

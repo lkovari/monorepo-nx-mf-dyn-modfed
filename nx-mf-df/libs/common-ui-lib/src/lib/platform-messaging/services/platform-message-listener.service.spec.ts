@@ -84,6 +84,13 @@ describe('PlatformMessageListenerService', () => {
     expect(service.viewingParticipantId()).toBe(MF_REMOTE_A_ID);
   });
 
+  it('keeps the host participant on the Remote D route', () => {
+    routerUrl = '/mf_remote_d';
+    routerEvents.next(new NavigationEnd(1, routerUrl, routerUrl));
+    const service = TestBed.inject(PlatformMessageListenerService);
+    expect(service.viewingParticipantId()).toBe(SHELL_HOST_ID);
+  });
+
   it('ignores invalid messages', () => {
     const service = TestBed.inject(PlatformMessageListenerService);
     messageHandler?.({ messageName: 'invalid' });

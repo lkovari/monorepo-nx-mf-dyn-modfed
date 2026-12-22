@@ -1,4 +1,5 @@
 export * from './lib/participant-ids';
+export * from './lib/remote-d-embedding';
 export * from './lib/platform-bridge-access-token';
 export * from './lib/platform-message/message-names';
 export * from './lib/platform-message/platform-message.schema';

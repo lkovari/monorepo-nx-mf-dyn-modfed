@@ -23,4 +23,9 @@ export const appRoutes: Route[] = [
         loadComponent: () =>
             loadRemoteModule('mf_remote_c', './Component').then((m) => m.App),
     },
+    {
+        path: 'mf_remote_d',
+        loadComponent: () =>
+            import('./remote-d/remote-d-route').then((m) => m.RemoteDRoute),
+    },
 ];

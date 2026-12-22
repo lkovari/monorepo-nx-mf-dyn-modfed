@@ -5,6 +5,7 @@
     "@angular/common": "^21.2.0",
     "@angular/core": "^21.2.0",
     "@angular/forms": "^21.2.0",
+    "@angular/platform-browser": "^21.2.0",
     "@angular/router": "^21.2.0",
     "@lkovari/microfrontend-platform-communication": "^0.4.0",
     "@nx-mf-df/contracts-platform-messaging": "0.0.1",

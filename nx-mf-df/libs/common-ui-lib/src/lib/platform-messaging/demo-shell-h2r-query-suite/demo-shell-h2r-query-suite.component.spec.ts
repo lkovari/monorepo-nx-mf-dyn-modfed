@@ -43,6 +43,94 @@ describe('DemoShellH2rQuerySuiteComponent', () => {
     expect(fixture.componentInstance).toBeTruthy();
   });
 
+  it('includes Remote D in the demo query targets', () => {
+    const values = fixture.componentInstance['targetOptions'].map(
+      (option) => option.value,
+    );
+    expect(values).toContain('mf_remote_d');
+  });
+
+  it('sends a demo query to Remote D and records the outgoing queue entry', async () => {
+    const queue = TestBed.inject(DemoQueryQueueService);
+    request.mockReturnValue(new Promise(() => undefined));
+    fixture.componentInstance['questionText'] = 'Hello D?';
+    fixture.componentInstance['selectedTarget'] = 'mf_remote_d';
+    fixture.componentInstance['openRequestDialog']();
+    fixture.componentInstance['sendQuery']();
+    expect(fixture.componentInstance['requestDialogOpen']()).toBe(false);
+    await vi.waitFor(() => {
+      expect(request).toHaveBeenCalledOnce();
+    });
+    const query = request.mock.calls[0]?.[0];
+    expect(query.target).toBe('mf_remote_d');
+    expect(queue.entries()[0]?.target).toBe('mf_remote_d');
+    expect(queue.entries()[0]?.kind).toBe('outgoing');
+  });
+
+  it('stores the Remote D answer on the completed outgoing queue entry', async () => {
+    const queue = TestBed.inject(DemoQueryQueueService);
+    const result = demoShellH2rQueryResultSchema.parse({
+      messageName: DEMO_SHELL_H2R_QUERY_RESULT,
+      messageVersion: 1,
+      messageId: testMessageUuid(70),
+      correlationId: testMessageUuid(71),
+      causationId: testMessageUuid(72),
+      source: 'mf_remote_d',
+      occurredAtUtc: '2026-05-31T12:00:00.000Z',
+      kind: 'event',
+      eventKind: 'demo.shell.h2r.query.result',
+      sensitivity: 'public',
+      payload: { answer: 'Hi from D' },
+    });
+    request.mockResolvedValue(result);
+    fixture.componentInstance['questionText'] = 'Hello D?';
+    fixture.componentInstance['selectedTarget'] = 'mf_remote_d';
+    fixture.componentInstance['sendQuery']();
+    await vi.waitFor(() => {
+      expect(queue.entries()[0]?.status).toBe('completed');
+    });
+    expect(queue.entries()[0]?.answer).toBe('Hi from D');
+  });
+
+  it('marks a Remote D query failed when the iframe does not answer', async () => {
+    vi.useFakeTimers();
+    const queue = TestBed.inject(DemoQueryQueueService);
+    request.mockImplementation(
+      (query: { timeoutMs?: number }) =>
+        new Promise((_, reject) => {
+          const timeoutMs = query.timeoutMs ?? 120_000;
+          setTimeout(() => {
+            reject(new Error('timeout'));
+          }, timeoutMs);
+        }),
+    );
+    fixture.componentInstance['questionText'] = 'Hello D?';
+    fixture.componentInstance['selectedTarget'] = 'mf_remote_d';
+    fixture.componentInstance['sendQuery']();
+    expect(queue.entries()[0]?.status).toBe('awaiting-remote');
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(queue.entries()[0]?.status).toBe('failed');
+    expect(messageServiceAdd).toHaveBeenCalledWith(
+      expect.objectContaining({
+        severity: 'error',
+        summary: 'Demo query failed',
+      }),
+    );
+    vi.useRealTimers();
+  });
+
+  it('hides host send actions when replyOnly is set', async () => {
+    fixture.componentRef.setInput('replyOnly', true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const compiled = fixture.nativeElement;
+    if (!(compiled instanceof HTMLElement)) {
+      throw new Error('Expected HTMLElement');
+    }
+    expect(compiled.textContent).not.toContain('Demo query');
+    expect(compiled.textContent).not.toContain('Demo command');
+  });
+
   it('does not open request dialog when bridge is unavailable', () => {
     fixture.componentRef.setInput('bridgeAvailable', false);
     fixture.detectChanges();
@@ -113,6 +201,17 @@ describe('DemoShellH2rQuerySuiteComponent', () => {
       expect(request).toHaveBeenCalledOnce();
     });
     expect(queue.entries()[0]?.status).toBe('awaiting-remote');
+  });
+
+  it('sends a demo command to Remote D', async () => {
+    sendCommand.mockResolvedValue({ accepted: true });
+    fixture.componentInstance['selectedTarget'] = 'mf_remote_d';
+    fixture.componentInstance['sendCommand']();
+    await vi.waitFor(() => {
+      expect(sendCommand).toHaveBeenCalledOnce();
+    });
+    const command = sendCommand.mock.calls[0]?.[0];
+    expect(command.target).toBe('mf_remote_d');
   });
 
   it('shows success toast when command is acknowledged', async () => {

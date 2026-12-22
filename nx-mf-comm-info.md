@@ -137,7 +137,7 @@ provideBus({
   allowUnregisteredMessageNames: false,
 }),
 provideHostBridge({
-  remotes: [MF_REMOTE_A_ID, MF_REMOTE_B_ID, MF_REMOTE_C_ID],
+  remotes: [MF_REMOTE_A_ID, MF_REMOTE_B_ID, MF_REMOTE_C_ID, MF_REMOTE_D_ID],
   onConflict: 'return-existing',
 }),
 ```
@@ -156,7 +156,8 @@ provideHostBridge({
 
 #### `@nx-mf-df/contracts-platform-messaging`
 
-- **Participant ID-k:** `main-host`, `mf_remote_a`, `mf_remote_b`, `mf_remote_c`
+- **Participant ID-k:** `main-host`, `mf_remote_a`, `mf_remote_b`, `mf_remote_c`, `mf_remote_d`
+- **Transfer mode:** A/B/C SameOrigin (federált, host ablak). D CrossOrigin (iframe, `postMessage`). Broadcast Mixed.
 - **Üzenetnevek és sémák:**
   - `platform.message.v1` — event, értesítések (title, body, severity)
   - `demo:shell:h2r:query` — query, shell → remote

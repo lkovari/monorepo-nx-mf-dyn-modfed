@@ -78,6 +78,85 @@ describe('DemoShellH2rCommandRemoteHandlerService', () => {
     expect(publish).not.toHaveBeenCalled();
   });
 
+  it('acks a Remote D command with causationId equal to the command messageId', () => {
+    TestBed.resetTestingModule();
+    handlers = new Map();
+    publish = vi.fn();
+    const bus = {
+      subscribe: (
+        messageName: string,
+        handler: (message: unknown) => void,
+        opts: { subscriberId: string },
+      ) => {
+        handlers.set(`${messageName}:${opts.subscriberId}`, handler);
+        return vi.fn();
+      },
+      publish,
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        DemoShellH2rCommandRemoteHandlerService,
+        RemotePlatformBusService,
+        { provide: BUS_TOKEN, useValue: bus },
+        { provide: PLATFORM_PARTICIPANT_ID, useValue: 'mf_remote_d' },
+        {
+          provide: Router,
+          useValue: {
+            url: '/',
+            events: new Subject().asObservable(),
+          },
+        },
+      ],
+    });
+    TestBed.inject(DemoShellH2rCommandRemoteHandlerService);
+    const handler = handlers.get(`${DEMO_SHELL_H2R_COMMAND}:mf_remote_d`);
+    const command = createDemoShellH2rCommand({
+      source: 'main-host',
+      target: 'mf_remote_d',
+      payload: { action: 'demo.refresh' },
+    });
+    handler?.(command);
+    const ack = publish.mock.calls[0]?.[0];
+    expect(ack.causationId).toBe(command.messageId);
+    expect(ack.correlationId).toBe(command.correlationId);
+    expect(ack.source).toBe('mf_remote_d');
+  });
+
+  it('does not subscribe mf_remote_d on the host bus', () => {
+    TestBed.resetTestingModule();
+    handlers = new Map();
+    const bus = {
+      subscribe: (
+        messageName: string,
+        handler: (message: unknown) => void,
+        opts: { subscriberId: string },
+      ) => {
+        handlers.set(`${messageName}:${opts.subscriberId}`, handler);
+        return vi.fn();
+      },
+      publish,
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        DemoShellH2rCommandRemoteHandlerService,
+        RemotePlatformBusService,
+        { provide: BUS_TOKEN, useValue: bus },
+        {
+          provide: Router,
+          useValue: {
+            url: '/',
+            events: new Subject().asObservable(),
+          },
+        },
+      ],
+    });
+    TestBed.inject(DemoShellH2rCommandRemoteHandlerService);
+    expect(handlers.has(`${DEMO_SHELL_H2R_COMMAND}:mf_remote_d`)).toBe(false);
+    expect(handlers.has(`${DEMO_SHELL_H2R_COMMAND}:${MF_REMOTE_A_ID}`)).toBe(
+      true,
+    );
+  });
+
   it('does not subscribe on server platform', () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({

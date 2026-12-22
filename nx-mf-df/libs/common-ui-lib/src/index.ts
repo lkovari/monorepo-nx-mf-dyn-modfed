@@ -17,6 +17,12 @@ export {
   MF_REMOTE_A_ID,
   MF_REMOTE_B_ID,
   MF_REMOTE_C_ID,
+  MF_REMOTE_D_ID,
+  MAIN_HOST_DEV_ORIGIN,
+  MF_REMOTE_D_DEV_ORIGIN,
+  resolveHostPeerOriginForRemoteD,
+  resolveRemoteDIframeUrl,
+  resolveRemoteDPeerOrigin,
   PLATFORM_BRIDGE_ACCESS_TOKEN,
   PLATFORM_MESSAGE_V1,
   platformMessageEventSchema,
@@ -43,3 +49,10 @@ export * from './lib/platform-messaging/services/demo-shell-h2r-query-remote-han
 export * from './lib/platform-messaging/platform-message/demo-shell-h2r-query-bootstrap.provider';
 export * from './lib/platform-messaging/services/demo-shell-h2r-command-remote-handler.service';
 export * from './lib/platform-messaging/platform-message/demo-shell-h2r-command-bootstrap.provider';
+export * from './lib/platform-messaging/cross-origin/host-remote-d-cross-origin.service';
+export * from './lib/platform-messaging/cross-origin/remote-d-cross-origin.provider';
+export * from './lib/platform-messaging/cross-origin/remote-d-cross-origin-banner.component';
+export * from './lib/platform-messaging/cross-origin/remote-d-iframe-host.component';
+export * from './lib/platform-messaging/cross-origin/remote-d-handshake';
+export * from './lib/platform-messaging/same-origin-transfer-banner/same-origin-transfer-banner.component';
+export * from './lib/platform-messaging/message-composer/transfer-mode';

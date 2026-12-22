@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = join(__dirname, '..');
 
-const remotes = ['mf_remote_a', 'mf_remote_b', 'mf_remote_c'];
+const remotes = ['mf_remote_a', 'mf_remote_b', 'mf_remote_c', 'mf_remote_d'];
 const stageDir = join(root, 'gh-pages-dist');
 
 rmSync(stageDir, { recursive: true, force: true });

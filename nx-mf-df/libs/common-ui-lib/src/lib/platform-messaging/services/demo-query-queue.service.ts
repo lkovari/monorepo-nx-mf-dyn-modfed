@@ -82,13 +82,14 @@ export class DemoQueryQueueService {
     });
   }
 
-  completeOutgoing(messageId: string): void {
+  completeOutgoing(messageId: string, answer?: string): void {
     this.updateEntryByMessageId(messageId, (entry) => {
       if (entry.kind !== 'outgoing') {
         return entry;
       }
       return {
         ...entry,
+        answer,
         status: 'completed',
         updatedAtUtc: new Date().toISOString(),
       };

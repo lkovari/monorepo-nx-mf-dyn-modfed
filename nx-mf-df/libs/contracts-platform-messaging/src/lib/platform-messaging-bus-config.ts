@@ -24,8 +24,16 @@ import {
   MF_REMOTE_A_ID,
   MF_REMOTE_B_ID,
   MF_REMOTE_C_ID,
+  MF_REMOTE_D_ID,
   SHELL_HOST_ID,
 } from './participant-ids';
+
+const REMOTE_PARTICIPANT_IDS = [
+  MF_REMOTE_A_ID,
+  MF_REMOTE_B_ID,
+  MF_REMOTE_C_ID,
+  MF_REMOTE_D_ID,
+] as const;
 
 export const platformMessagingValidators: Readonly<Record<string, ZodTypeAny>> =
   {
@@ -56,17 +64,13 @@ export const platformMessagingTopicRegistrations: readonly PlatformTopicRegistra
     {
       messageName: DEMO_SHELL_H2R_QUERY,
       allowedPublishers: [SHELL_HOST_ID],
-      allowedSubscribers: [
-        MF_REMOTE_A_ID,
-        MF_REMOTE_B_ID,
-        MF_REMOTE_C_ID,
-      ],
+      allowedSubscribers: [...REMOTE_PARTICIPANT_IDS],
       minMessageVersion: 1,
       maxMessageVersion: 1,
     },
     {
       messageName: DEMO_SHELL_H2R_QUERY_RESULT,
-      allowedPublishers: [MF_REMOTE_A_ID, MF_REMOTE_B_ID, MF_REMOTE_C_ID],
+      allowedPublishers: [...REMOTE_PARTICIPANT_IDS],
       allowedSubscribers: [SHELL_HOST_ID],
       minMessageVersion: 1,
       maxMessageVersion: 1,
@@ -74,13 +78,13 @@ export const platformMessagingTopicRegistrations: readonly PlatformTopicRegistra
     {
       messageName: DEMO_SHELL_H2R_COMMAND,
       allowedPublishers: [SHELL_HOST_ID],
-      allowedSubscribers: [MF_REMOTE_A_ID, MF_REMOTE_B_ID, MF_REMOTE_C_ID],
+      allowedSubscribers: [...REMOTE_PARTICIPANT_IDS],
       minMessageVersion: 1,
       maxMessageVersion: 1,
     },
     {
       messageName: DEMO_SHELL_H2R_COMMAND_ACK,
-      allowedPublishers: [MF_REMOTE_A_ID, MF_REMOTE_B_ID, MF_REMOTE_C_ID],
+      allowedPublishers: [...REMOTE_PARTICIPANT_IDS],
       allowedSubscribers: [SHELL_HOST_ID],
       minMessageVersion: 1,
       maxMessageVersion: 1,

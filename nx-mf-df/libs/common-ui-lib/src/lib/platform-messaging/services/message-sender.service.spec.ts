@@ -1,5 +1,8 @@
 import { TestBed } from '@angular/core/testing';
-import { HOST_BRIDGE_TOKEN } from '@lkovari/microfrontend-platform-communication/angular';
+import {
+  BUS_TOKEN,
+  HOST_BRIDGE_TOKEN,
+} from '@lkovari/microfrontend-platform-communication/angular';
 import {
   createPlatformEventMessage,
   PLATFORM_BRIDGE_ACCESS_TOKEN,
@@ -128,5 +131,34 @@ describe('MessageSenderService', () => {
     });
     service.trySend(message);
     expect(peekReplayMessagesForParticipant('main-host')).toHaveLength(0);
+  });
+
+  it('publishes through BUS_TOKEN when the host bridge is absent', () => {
+    const attemptPublish = vi.fn().mockReturnValue({ status: 'delivered' });
+    TestBed.configureTestingModule({
+      providers: [
+        MessageSenderService,
+        RemotePlatformBusService,
+        {
+          provide: BUS_TOKEN,
+          useValue: { attemptPublish },
+        },
+      ],
+    });
+    const service = TestBed.inject(MessageSenderService);
+    const message = createPlatformEventMessage({
+      source: 'mf_remote_d',
+      target: 'main-host',
+      sensitivity: 'public',
+      payload: {
+        title: 'D',
+        body: 'CrossOrigin',
+        severity: 'info',
+        createdByApp: 'mf_remote_d',
+      },
+    });
+    const result = service.trySend(message);
+    expect(result?.accepted).toBe(true);
+    expect(attemptPublish).toHaveBeenCalledWith(message);
   });
 });

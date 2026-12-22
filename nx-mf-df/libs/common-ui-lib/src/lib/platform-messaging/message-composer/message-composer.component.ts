@@ -2,13 +2,14 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   effect,
   inject,
   input,
   output,
   signal,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { BUS_TOKEN } from '@lkovari/microfrontend-platform-communication/angular';
 import type { Sensitivity } from '@lkovari/microfrontend-platform-communication/contracts';
@@ -26,6 +27,7 @@ import {
 } from '@nx-mf-df/contracts-platform-messaging';
 import { MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
+import { DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
 import { TextareaModule } from 'primeng/textarea';
@@ -40,6 +42,14 @@ import {
 import { DemoQueryQueueService } from '../services/demo-query-queue.service';
 import { MessageSenderService } from '../services/message-sender.service';
 import { RemotePlatformBusService } from '../services/remote-platform-bus.service';
+import {
+  defaultTransferModeForTarget,
+  isTransferModeLabel,
+  MIXED_TRANSFER_MODE,
+  TRANSFER_MODE_OPTIONS,
+  transferModeConflictMessage,
+  type TransferModeLabel,
+} from './transfer-mode';
 
 const REQUEST_TIMEOUT_MS = 120_000;
 
@@ -51,6 +61,7 @@ const COMMAND_ACK_TIMEOUT_MS = 5_000;
   imports: [
     ReactiveFormsModule,
     ButtonModule,
+    DialogModule,
     SelectModule,
     InputTextModule,
     TextareaModule,
@@ -69,6 +80,8 @@ export class MessageComposerComponent {
 
   private readonly fb = inject(FormBuilder);
 
+  private readonly destroyRef = inject(DestroyRef);
+
   private readonly sender = inject(MessageSenderService);
 
   private readonly messages = inject(MessageService);
@@ -84,6 +97,12 @@ export class MessageComposerComponent {
   protected readonly severityOptions = PLATFORM_SEVERITY_OPTIONS;
 
   protected readonly sending = signal(false);
+
+  protected readonly transferModeDialogOpen = signal(false);
+
+  protected readonly transferModeDialogMessage = signal('');
+
+  protected readonly transferModeOptions = [...TRANSFER_MODE_OPTIONS];
 
   protected readonly selectedKind;
 
@@ -125,6 +144,10 @@ export class MessageComposerComponent {
       action: this.fb.nonNullable.control('demo.refresh'),
       question: this.fb.nonNullable.control(''),
       target: this.fb.nonNullable.control<string>(BROADCAST_TARGET_VALUE),
+      transferMode: this.fb.nonNullable.control<TransferModeLabel>(
+        MIXED_TRANSFER_MODE,
+        Validators.required,
+      ),
     });
 
     this.selectedKind = toSignal(kindControl.valueChanges, {
@@ -157,6 +180,30 @@ export class MessageComposerComponent {
       this.form.patchValue({ source: id }, { emitEvent: false });
     });
 
+    this.form.controls['target'].valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((target) => {
+        if (typeof target !== 'string') {
+          return;
+        }
+        const nextMode = defaultTransferModeForTarget(
+          target,
+          this.currentAppId(),
+        );
+        this.form.controls['transferMode'].setValue(nextMode, {
+          emitEvent: false,
+        });
+      });
+
+    this.form.controls['transferMode'].valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((mode) => {
+        if (typeof mode !== 'string') {
+          return;
+        }
+        this.rejectUnsupportedTransferMode(mode);
+      });
+
     effect(() => {
       if (this.selectedKind() === 'event') {
         return;
@@ -170,12 +217,27 @@ export class MessageComposerComponent {
         this.form.controls['target'].setValue(firstRemote, {
           emitEvent: false,
         });
+        this.form.controls['transferMode'].setValue(
+          defaultTransferModeForTarget(firstRemote, this.currentAppId()),
+          { emitEvent: false },
+        );
       }
     });
   }
 
   protected canSend(): boolean {
     if (!this.bridgeAvailable() || this.sending()) {
+      return false;
+    }
+    const transferMode = this.form.controls['transferMode'].value;
+    const target = this.form.controls['target'].value;
+    if (
+      transferModeConflictMessage(
+        target,
+        transferMode,
+        this.currentAppId(),
+      ) !== null
+    ) {
       return false;
     }
     const raw = this.form.getRawValue();
@@ -219,6 +281,43 @@ export class MessageComposerComponent {
 
   protected cancel(): void {
     this.dismiss.emit();
+  }
+
+  protected closeTransferModeDialog(): void {
+    this.transferModeDialogOpen.set(false);
+  }
+
+  protected onTransferModeDialogVisibleChange(visible: boolean): void {
+    this.transferModeDialogOpen.set(visible);
+  }
+
+  private rejectUnsupportedTransferMode(mode: string): void {
+    if (!isTransferModeLabel(mode)) {
+      return;
+    }
+    const target = this.form.controls['target'].value;
+    const conflict = transferModeConflictMessage(
+      target,
+      mode,
+      this.currentAppId(),
+    );
+    if (conflict === null) {
+      return;
+    }
+    this.transferModeDialogMessage.set(conflict);
+    this.transferModeDialogOpen.set(true);
+    const revertedMode = defaultTransferModeForTarget(
+      target,
+      this.currentAppId(),
+    );
+    this.form.controls['transferMode'].setValue(revertedMode, {
+      emitEvent: false,
+    });
+    queueMicrotask(() => {
+      this.form.controls['transferMode'].setValue(revertedMode, {
+        emitEvent: false,
+      });
+    });
   }
 
   private sendEvent(
@@ -335,7 +434,10 @@ export class MessageComposerComponent {
           this.queue.failOutgoing(request.messageId);
           return;
         }
-        this.queue.completeOutgoing(request.messageId);
+        this.queue.completeOutgoing(
+          request.messageId,
+          parsed.data.payload.answer,
+        );
         this.messages.add({
           severity: 'success',
           summary: DEMO_SHELL_H2R_QUERY,

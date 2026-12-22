@@ -1,4 +1,5 @@
 <div class="c-demo-query-suite">
+  @if (!replyOnly()) {
   <p-button
     type="button"
     size="small"
@@ -48,6 +49,7 @@
       >Queue</span
     >
   </p-button>
+  }
 </div>
 
 <p-dialog
@@ -190,7 +192,7 @@
             <p class="c-demo-queue__question">
               <span class="c-demo-queue__label">Q:</span> {{ entry.question }}
             </p>
-            @if (entry.kind === 'incoming' && entry.answer) {
+            @if (entry.answer) {
               <p class="c-demo-queue__answer">
                 <span class="c-demo-queue__label">A:</span> {{ entry.answer }}
               </p>

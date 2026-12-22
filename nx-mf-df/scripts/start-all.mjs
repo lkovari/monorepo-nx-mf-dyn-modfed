@@ -7,6 +7,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = join(__dirname, '..');
 
 const remoteSequence = [
+  { project: 'mf_remote_d', port: 4204 },
   { project: 'mf_remote_c', port: 4203 },
   { project: 'mf_remote_b', port: 4202 },
   { project: 'mf_remote_a', port: 4201 },

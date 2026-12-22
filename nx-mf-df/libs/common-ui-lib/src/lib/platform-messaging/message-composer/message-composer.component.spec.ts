@@ -171,6 +171,20 @@ describe('MessageComposerComponent', () => {
     expect(sendCommand).not.toHaveBeenCalled();
   });
 
+  it('sends a query to Remote D through the host bus', () => {
+    fixture.componentInstance['form'].patchValue({
+      kind: 'query',
+      source: 'main-host',
+      target: 'mf_remote_d',
+      question: 'Hello D?',
+      sensitivity: 'public',
+    });
+    fixture.componentInstance['submit']();
+    expect(request).toHaveBeenCalledOnce();
+    const query = request.mock.calls[0]?.[0];
+    expect(query.target).toBe('mf_remote_d');
+  });
+
   it('sends a query, records it in the queue and dismisses', () => {
     const queue = TestBed.inject(DemoQueryQueueService);
     const dismissSpy = vi.fn();
@@ -212,5 +226,101 @@ describe('MessageComposerComponent', () => {
     fixture.componentInstance.dismiss.subscribe(dismissSpy);
     fixture.componentInstance['cancel']();
     expect(dismissSpy).toHaveBeenCalledOnce();
+  });
+
+  it('sets Transfer mode from the selected target', () => {
+    fixture.componentInstance['form'].controls['target'].setValue(MF_REMOTE_A_ID);
+    fixture.detectChanges();
+    expect(fixture.componentInstance['form'].controls['transferMode'].value).toBe(
+      'SameOrigin',
+    );
+    fixture.componentInstance['form'].controls['target'].setValue('mf_remote_d');
+    fixture.detectChanges();
+    expect(fixture.componentInstance['form'].controls['transferMode'].value).toBe(
+      'CrossOrigin',
+    );
+    fixture.componentInstance['form'].controls['target'].setValue(
+      BROADCAST_TARGET_VALUE,
+    );
+    fixture.detectChanges();
+    expect(fixture.componentInstance['form'].controls['transferMode'].value).toBe(
+      'Mixed',
+    );
+  });
+
+  it('opens a modal and reverts CrossOrigin for Remote A', async () => {
+    fixture.componentInstance['form'].controls['target'].setValue(MF_REMOTE_A_ID);
+    fixture.componentInstance['form'].controls['transferMode'].setValue(
+      'CrossOrigin',
+    );
+    fixture.detectChanges();
+    expect(fixture.componentInstance['transferModeDialogOpen']()).toBe(true);
+    expect(fixture.componentInstance['transferModeDialogMessage']()).toBe(
+      'This app is not running in an iframe. You can use SameOrigin transfer mode.',
+    );
+    expect(fixture.componentInstance['form'].controls['transferMode'].value).toBe(
+      'SameOrigin',
+    );
+    await Promise.resolve();
+    expect(fixture.componentInstance['form'].controls['transferMode'].value).toBe(
+      'SameOrigin',
+    );
+  });
+
+  it('opens a modal and reverts SameOrigin for Remote D', () => {
+    fixture.componentInstance['form'].controls['target'].setValue('mf_remote_d');
+    fixture.componentInstance['form'].controls['transferMode'].setValue(
+      'SameOrigin',
+    );
+    fixture.detectChanges();
+    expect(fixture.componentInstance['transferModeDialogOpen']()).toBe(true);
+    expect(fixture.componentInstance['transferModeDialogMessage']()).toBe(
+      'Remote D is not prepared to use SameOrigin transfer mode. It can only use CrossOrigin transfer mode.',
+    );
+    expect(fixture.componentInstance['form'].controls['transferMode'].value).toBe(
+      'CrossOrigin',
+    );
+  });
+
+  it('does not send when Transfer mode is unsupported', () => {
+    fixture.componentInstance['form'].patchValue({
+      kind: 'event',
+      source: 'main-host',
+      title: 'Hello',
+      body: 'World',
+      target: MF_REMOTE_A_ID,
+      sensitivity: 'public',
+      severity: 'info',
+    });
+    fixture.componentInstance['form'].controls['transferMode'].setValue(
+      'CrossOrigin',
+      { emitEvent: false },
+    );
+    fixture.componentInstance['submit']();
+    expect(trySend).not.toHaveBeenCalled();
+  });
+
+  it('reverts Broadcast Transfer mode to Mixed', () => {
+    fixture.componentInstance['form'].controls['target'].setValue(
+      BROADCAST_TARGET_VALUE,
+    );
+    fixture.componentInstance['form'].controls['transferMode'].setValue(
+      'CrossOrigin',
+    );
+    fixture.detectChanges();
+    expect(fixture.componentInstance['transferModeDialogOpen']()).toBe(true);
+    expect(fixture.componentInstance['form'].controls['transferMode'].value).toBe(
+      'Mixed',
+    );
+  });
+
+  it('keeps CrossOrigin when Remote D targets the host', () => {
+    fixture.componentRef.setInput('currentAppId', 'mf_remote_d');
+    fixture.detectChanges();
+    fixture.componentInstance['form'].controls['target'].setValue('main-host');
+    fixture.detectChanges();
+    expect(fixture.componentInstance['form'].controls['transferMode'].value).toBe(
+      'CrossOrigin',
+    );
   });
 });

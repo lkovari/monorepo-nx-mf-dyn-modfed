@@ -1,5 +1,5 @@
 <form
-  class="flex flex-col gap-2 min-w-[min(100vw-2rem,22rem)] text-sm"
+  class="grid grid-cols-2 gap-x-2 gap-y-1.5 text-sm"
   [formGroup]="form"
   (ngSubmit)="submit()"
 >
@@ -59,6 +59,19 @@
       optionValue="value"
     ></p-select>
   </div>
+  <div class="flex flex-col gap-0.5">
+    <label class="text-xs font-medium text-slate-700" for="composer-transfer-mode"
+      >Transfer mode</label
+    >
+    <p-select
+      formControlName="transferMode"
+      inputId="composer-transfer-mode"
+      class="w-full"
+      [options]="transferModeOptions"
+      optionLabel="label"
+      optionValue="value"
+    ></p-select>
+  </div>
 
   @if (selectedKind() === 'event') {
     <div class="flex flex-col gap-0.5">
@@ -87,21 +100,22 @@
         autocomplete="off"
       />
     </div>
-    <div class="flex flex-col gap-0.5">
+    <div class="col-span-2 flex flex-col gap-0.5">
       <label class="text-xs font-medium text-slate-700" for="composer-body"
         >Body</label
       >
       <textarea
         pTextarea
-        class="w-full min-h-[3rem] max-h-[8rem] resize-y text-sm leading-snug"
+        class="w-full min-h-[2.5rem] resize-none text-sm leading-snug"
         id="composer-body"
         formControlName="body"
+        rows="2"
       ></textarea>
     </div>
   }
 
   @if (selectedKind() === 'command') {
-    <div class="flex flex-col gap-0.5">
+    <div class="col-span-2 flex flex-col gap-0.5">
       <label class="text-xs font-medium text-slate-700" for="composer-action"
         >Command action</label
       >
@@ -117,20 +131,21 @@
   }
 
   @if (selectedKind() === 'query') {
-    <div class="flex flex-col gap-0.5">
+    <div class="col-span-2 flex flex-col gap-0.5">
       <label class="text-xs font-medium text-slate-700" for="composer-question"
         >Question</label
       >
       <textarea
         pTextarea
-        class="w-full min-h-[3rem] max-h-[8rem] resize-y text-sm leading-snug"
+        class="w-full min-h-[2.5rem] resize-none text-sm leading-snug"
         id="composer-question"
         formControlName="question"
+        rows="2"
       ></textarea>
     </div>
   }
 
-  <div class="flex justify-end gap-2 pt-1">
+  <div class="col-span-2 flex justify-end gap-2 pt-1">
     <p-button
       type="button"
       label="Cancel"
@@ -144,3 +159,22 @@
     ></p-button>
   </div>
 </form>
+
+<p-dialog
+  header="Transfer mode"
+  [modal]="true"
+  [dismissableMask]="true"
+  [visible]="transferModeDialogOpen()"
+  (visibleChange)="onTransferModeDialogVisibleChange($event)"
+  styleClass="max-w-[min(100vw-2rem,24rem)]"
+>
+  <p class="text-sm text-slate-700">{{ transferModeDialogMessage() }}</p>
+  <div class="flex justify-end pt-3">
+    <p-button
+      type="button"
+      label="OK"
+      size="small"
+      (onClick)="closeTransferModeDialog()"
+    ></p-button>
+  </div>
+</p-dialog>

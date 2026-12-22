@@ -54,6 +54,15 @@ for (const name of remotes) {
   run('pnpm', ['exec', 'nx', 'run', `${name}:build`, '--', `--baseHref=${base}${name}/`]);
 }
 
+run('pnpm', [
+  'exec',
+  'nx',
+  'run',
+  'mf_remote_d:build',
+  '--',
+  `--baseHref=${base}mf_remote_d/`,
+]);
+
 const manifest = {
   mf_remote_a: `${base}mf_remote_a/remoteEntry.json`,
   mf_remote_b: `${base}mf_remote_b/remoteEntry.json`,

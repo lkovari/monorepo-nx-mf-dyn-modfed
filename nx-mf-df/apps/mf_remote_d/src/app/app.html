@@ -1,0 +1,14 @@
+<p-toast position="top-right"></p-toast>
+<lib-remote-d-cross-origin-banner></lib-remote-d-cross-origin-banner>
+<section class="flex flex-col gap-3 p-4">
+  <h1 class="text-xl font-semibold text-slate-900">Remote D</h1>
+  <p class="text-sm text-slate-600">
+    This app runs in an iframe and uses CrossOrigin transfer mode.
+  </p>
+  <div class="flex flex-wrap items-center gap-2">
+    <lib-demo-shell-h2r-query-suite [replyOnly]="true"></lib-demo-shell-h2r-query-suite>
+    <lib-platform-messaging-trigger participantId="mf_remote_d"></lib-platform-messaging-trigger>
+  </div>
+</section>
+<router-outlet></router-outlet>
+<lib-platform-message-history-panel></lib-platform-message-history-panel>
