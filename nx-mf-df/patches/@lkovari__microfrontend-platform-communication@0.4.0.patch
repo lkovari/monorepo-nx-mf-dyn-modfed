@@ -1,5 +1,5 @@
 diff --git a/package.json b/package.json
-index 62e449469c4636735b72d9b757e8c33ab60ffd56..adcaf7ffe5f11b53438f8925cb7ad1c9c50ca5e9 100644
+index 6f184732a2ea12e81f73be195acfc9948b1b6f72..d171dbe002fc1071b44a90454e1fcf1b6e37caef 100644
 --- a/package.json
 +++ b/package.json
 @@ -12,42 +12,42 @@
@@ -51,5 +51,5 @@ index 62e449469c4636735b72d9b757e8c33ab60ffd56..adcaf7ffe5f11b53438f8925cb7ad1c9
 -      "import": "./dist/vue/index.mjs",
 +      "import": "./dist/vue/index.js",
        "require": "./dist/vue/index.cjs"
-     }
-   },
+     },
+     "./transport": {

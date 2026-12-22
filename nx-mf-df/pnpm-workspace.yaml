@@ -1,4 +1,16 @@
+allowBuilds:
+  '@parcel/watcher': false
+  '@swc/core': false
+  esbuild: false
+  less: false
+  lmdb: false
+  msgpackr-extract: false
+  nx: false
+  unrs-resolver: false
 autoInstallPeers: true
 
+minimumReleaseAgeExclude:
+  - '@lkovari/microfrontend-platform-communication@0.4.0'
+
 patchedDependencies:
-  '@lkovari/microfrontend-platform-communication@0.3.2': patches/@lkovari__microfrontend-platform-communication@0.3.2.patch
+  '@lkovari/microfrontend-platform-communication@0.4.0': patches/@lkovari__microfrontend-platform-communication@0.4.0.patch

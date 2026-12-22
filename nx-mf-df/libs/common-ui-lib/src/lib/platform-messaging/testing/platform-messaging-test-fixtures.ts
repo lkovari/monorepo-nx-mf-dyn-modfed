@@ -52,6 +52,7 @@ export function createMockBus(
     subscribe: vi.fn().mockReturnValue(noop),
     observeAll: vi.fn().mockReturnValue(noop),
     registerBeforeDeliver: vi.fn().mockReturnValue(noop),
+    failPendingRequests: vi.fn(),
     dispose: vi.fn(),
     ...overrides,
   };

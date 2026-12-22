@@ -1,6 +1,6 @@
 # @lkovari/microfrontend-platform-communication — integration reference
 
-This document is derived from the published package’s source layout (`mfe-platform-communication/`), not from README prose. It is intended for humans and for tooling (for example another AI) that must wire **@lkovari/microfrontend-platform-communication@^0.2.1** into a **modern Angular host** and **Angular remotes** in a native-federated or shell-plus-remote setup.
+This document describes **@lkovari/microfrontend-platform-communication@^0.2.1** (library API and behavior) and how **`nx-mf-df/`** in this monorepo wires it with Native Federation. **§18** maps library concepts to real files and participant IDs in this repo.
 
 ---
 
@@ -31,6 +31,21 @@ npm install @lkovari/microfrontend-platform-communication@^0.2.1 zod
 
 Angular projects already have `@angular/core`; add `rxjs` if not present.
 
+### 1.1 pnpm patch in `nx-mf-df` (this monorepo)
+
+Published **0.2.1** ships **`dist/**/*.js`** but `package.json` **`exports`** still reference **`.mjs`**. **Native Federation** shared-package bundling resolves those paths and fails without a fix.
+
+This repo applies:
+
+| Item | Path |
+|------|------|
+| Patch | `nx-mf-df/patches/@lkovari__microfrontend-platform-communication@0.2.1.patch` |
+| Registration | `nx-mf-df/pnpm-workspace.yaml` → `patchedDependencies` |
+
+The patch rewrites `import` / `module` fields from `.mjs` to `.js`. After `pnpm install`, the lockfile records `0.2.1(patch_hash=…)`.
+
+Upgrade notes: [`CHANGELOG-2026-05-24.md`](CHANGELOG-2026-05-24.md).
+
 ---
 
 ## 2. Public entry points (`package.json` `exports`)
@@ -43,7 +58,7 @@ The published artifact exposes **six** conditional entry points (`import` / `req
 | `@lkovari/microfrontend-platform-communication/contracts` | Type-only contracts (`MessageBase`, message kinds, `AckResult`, …) |
 | `@lkovari/microfrontend-platform-communication/schemas` | Zod schemas for messages (`MessageBaseSchema`, `EventMessageSchema`, …) |
 | `@lkovari/microfrontend-platform-communication/core` | Framework-agnostic bus, host bridge, registry, state sync, errors |
-| `@lkovari/microfrontend-platform-communication/angular` | `provideBus`, `injectBus`, `provideHostBridge`, `BusService`, `HostBridgeService`, tokens |
+| `@lkovari/microfrontend-platform-communication/angular` | `provideBus`, `provideHostBridge`, `provideRemotePlatformBus`, `injectBus`, `injectHostBridge`, `BusService`, `HostBridgeService`, tokens |
 | `@lkovari/microfrontend-platform-communication/react` | `BusProvider`, `HostBridgeProvider`, hooks |
 | `@lkovari/microfrontend-platform-communication/vue` | `createBusPlugin`, `createHostBridgePlugin`, composables |
 
@@ -76,9 +91,20 @@ The tests encode the intended MFE rule explicitly: **two separate `createBus` in
 - `appId`, `remotes` — metadata (remotes list is not enforced as ACL in core; it documents intent — see **§7**)
 - `getBus()` — the shared `Bus`
 - `tryPublish(message)` — **never throws** for publish-time failures; returns `Ack` or `Nack`
+- `getSnapshot?(stateKey)` — present when `stateSync` is enabled on the bridge; returns **`unknown`** (narrow with Zod in app code)
 - `dispose()` — tears down optional state sync listener and clears `window.__MFE_BRIDGE__` if it still points at this handle
 
 **`tryPublish` normalization:** Missing `messageId`, `correlationId`, or `occurredAtUtc` are filled with `crypto.randomUUID()` / `new Date().toISOString()` before `bus.publish`. Validation and policy still run on the normalized message.
+
+**`tryPublish` outcomes (0.2.0+):** Uses `bus.attemptPublish` internally.
+
+| Outcome | `AckResult` |
+|---------|-------------|
+| Delivered | `accepted: true` |
+| Duplicate `messageId` within dedupe window | `accepted: false`, `errorCode: 'dedupe'` |
+| Validation / policy / registry failure | `accepted: false`, `errorCode: 'delivery'` |
+
+**0.1.4 behavior:** dedupe could surface as `accepted: true` even when the bus dropped the message. This repo enables host dedupe (`windowMs: 5000`); retries with the same `messageId` within 5s are rejected at the bridge.
 
 **Conflict policies** (`CreateHostBridgeOptions.onConflict`, default `'throw'`):
 
@@ -153,19 +179,28 @@ Register the **extended** schema in `validators[messageName]`.
 | `enableDefaultSensitivityPolicy` | `boolean?` | Default `true`. If `true`, **`sensitivity: 'restricted'`** throws `BusPolicyError` |
 | `onDispatchError` | `(error: unknown) => void?` | Swallows errors from `publish` / `request` publish leg instead of throwing |
 | `onSubscriberError` | `(error: unknown) => void?` | Async handler rejections; falls back to `onDispatchError` then `console.error` |
+| `onDedupe` | `(message: MessageBase) => void?` | Called once when `attemptPublish` / internal publish path hits dedupe (0.2.0+) |
+| `failFastOnDispatchError` | `boolean?` | If `true`, `request()` rejects immediately when publish fails under `onDispatchError` instead of waiting for timeout (0.2.0+) |
+| `observability` | `ObservabilityAdapter?` | Hooks: `onPublish`, `onDeliver`, `onError`, `onRequestTimeout`; `ConsoleObservabilityAdapter` for local dev (0.2.0+) |
 
 ### 5.1 `request`, dedupe, and `onDispatchError`
 
-`bus.request` first registers a pending waiter for **`req.messageId`**, then calls **`bus.publish(req)`**.
+`bus.request` first registers a pending waiter for **`req.messageId`**, then publishes via the internal publish pipeline.
 
-- If **`onDispatchError`** is set and **`publish`** fails during synchronous preparation (validation, policy, registry, TTL, and so on), **`onDispatchError`** runs and **`publish` returns without enqueueing delivery**. The pending **`request`** promise is **not** rejected immediately; it remains until the **`request`** timeout elapses, then rejects with a timeout-style `BusValidationError` (`'request timed out'`). The same applies if **`dedupe`** drops the message (`prepareSync` returns false): nothing is delivered and no response can arrive, so the waiter also runs until timeout unless you avoid `request` for deduped flows or tune timeouts and caller logic accordingly.
-- If **`onDispatchError`** is **not** set, preparation failures from **`publish`** throw before or after the waiter is registered depending on timing; callers should treat **`request`** as unsafe without **`onDispatchError`** unless inputs are guaranteed valid.
+**0.2.0+ publish failure during `request`:** If publish is rejected (validation, dedupe, policy, and so on), the coordinator **`cancelRequest`** clears the waiter. With **`failFastOnDispatchError: true`** and **`onDispatchError`**, the `request` promise rejects immediately. Otherwise behavior depends on whether an error handler swallowed the failure (see below).
+
+**`onDispatchError` without `failFastOnDispatchError`:** When **`onDispatchError`** is set and synchronous preparation fails, **`onDispatchError`** runs and **`publish` returns without delivery**. The **`request`** waiter may remain until **timeout** (default **5000** ms) unless **`failFastOnDispatchError: true`**.
+
+**Dedupe during `request` (0.2.0+):** Duplicate `messageId` cancels the pending waiter (no silent success). Prefer unique `messageId` per request.
+
+**Typing (0.2.1):** Handlers use **`(message: MessageBase) => void | Promise<void>`**. Narrow with your topic Zod schema in the handler. **`request(req, timeoutMs?)`** without a third argument resolves **`Promise<MessageBase>`**; pass **`ZodType<TRes>`** as the third argument for **`Promise<TRes>`**.
 
 **`Bus` API**
 
-- `publish(message)` — validates, dedupes, policy, registry, hooks, then queues delivery
+- `publish(message)` — validates, dedupes, policy, registry, hooks, then queues delivery (dedupe is silent on this path)
+- `attemptPublish(message)` — same pipeline; returns **`PublishOutcome`**: `'delivered' | 'dedupe' | 'rejected'` (0.2.0+)
 - `request(req, timeoutMs?, responseValidator?)` — registers waiter keyed by **`req.messageId`** as causation, publishes `req`, resolves first message whose **`causationId` equals `req.messageId`**. Default timeout **5000** ms. Optional `responseValidator` Zod parse on result. **Rejects** if resolved message’s `causationId !== req.messageId` (defensive). Does **not** correlate only by `correlationId` alone (see tests).
-- `subscribe(messageName, handler, options?)` — returns `Unsubscribe`
+- `subscribe(messageName, handler, options?)` — handler receives **`MessageBase`**; returns `Unsubscribe`
 - `observeAll(handler)` — all messages after validation path
 - `registerBeforeDeliver(handler)` — synchronous hook before queue (used by state sync)
 - `dispose()` — clears listeners and pending requests
@@ -195,7 +230,7 @@ Handlers only receive an event if:
 
 - Host broadcasts to all remotes: omit `target` on message; each remote subscribes with its own `subscriberId`.
 - Host → one remote: set `message.target` to that remote’s `subscriberId`.
-- Remote → host: host subscribes with default id (host `appId` / `defaultSubscriberId`); remote publishes with `target: 'shell-host'` (or whatever id the host subscriber uses). Prefer reading **`handle.appId`** from **`window.__MFE_BRIDGE__`** when the shell’s bus id should drive targeting (see **§7**).
+- Remote → host: host subscribes with default id (host `appId` / `defaultSubscriberId`); remote publishes with `target` set to the host id (this repo: **`main-host`**). Prefer **`handle.appId`** from **`window.__MFE_BRIDGE__`** (see **§7**).
 
 ---
 
@@ -244,19 +279,20 @@ Relevant logic in `bus.ts`:
         }
 ```
 
-The **recipient** is whoever subscribed with that **`subscriberId`**. The host typically uses **`defaultSubscriberId: 'shell-host'`** (or aligns **`appId`** with the host subscriber); remote B uses **`subscribe(..., { subscriberId: 'remote-b' })`**. To reach only B, **`publish`** with **`target: 'remote-b'`**.
+The **recipient** is whoever subscribed with that **`subscriberId`**. The host typically aligns **`appId`** and **`defaultSubscriberId`** (this repo: **`main-host`**); remote B uses **`subscribe(..., { subscriberId: 'mf_remote_b' })`**. To reach only B, **`publish`** with **`target: 'mf_remote_b'`**.
 
 ### 7.4 Can a remote read host id and remote list for `target`?
 
 **Yes.** After resolving **`window.__MFE_BRIDGE__`** to an **`MfeBridgeHandle`**, read **`handle.appId`** (typical **`target`** for “message to shell”) and **`handle.remotes`** (expected remote ids the host configured). Set **`target`** accordingly when publishing. That list is whatever the host passed to **`provideHostBridge`** — keep it **in sync** with how each remote calls **`subscribe({ subscriberId: '...' })`**. If remotes are added or renamed at runtime, you still need an agreed contract (or shell-mediated messaging) beyond the static **`remotes`** array.
 
-```9:17:mfe-platform-communication/src/core/host-bridge.ts
+```typescript
 export interface MfeBridgeHandle {
   readonly protocolVersion: typeof MFE_BRIDGE_PROTOCOL_VERSION;
   readonly appId: string;
   readonly remotes: readonly string[];
   readonly stateSync?: StateSyncAttachOptions;
   readonly getBus: () => Bus;
+  readonly getSnapshot?: (stateKey: string) => unknown;
   tryPublish: (message: MessageBase) => AckResult;
   dispose: () => void;
 }
@@ -302,7 +338,9 @@ When `createHostBridge` receives `stateSync` with `enabled: true`, it calls `att
 - `'reject-if-stale'` — throws `BusValidationError` if incoming `revision <=` current
 - `'custom'` — `customConflict(ctx) => 'accept' | 'reject'`
 
-Coordinator exposes `getRevision(stateKey)`, `getSnapshot<T>(stateKey)`, `dispose()`.
+Coordinator exposes `getRevision(stateKey)`, `getSnapshot(stateKey)` → **`unknown`**, `dispose()`. When state sync is attached, **`MfeBridgeHandle.getSnapshot`** delegates to the coordinator (0.2.0+).
+
+**This monorepo:** `provideHostBridge` does **not** enable `stateSync`; `getSnapshot` is unused.
 
 ---
 
@@ -313,83 +351,68 @@ Coordinator exposes `getRevision(stateKey)`, `getSnapshot<T>(stateKey)`, `dispos
 From `@lkovari/microfrontend-platform-communication/angular`:
 
 - `BUS_TOKEN` — `InjectionToken<Bus>`
-- `provideBus(options: CreateBusOptions): EnvironmentProviders`
-- **`injectBus(): Bus`** — `inject(BUS_TOKEN)`; use in factories or components that need the raw **`Bus`** without `BusService`
+- `provideBus(options: CreateBusOptions): EnvironmentProviders` — registers bus; **`DestroyRef.onDestroy`** calls **`bus.dispose()`** (0.2.0+)
+- **`injectBus(): Bus`** — `inject(BUS_TOKEN)`
 - `HOST_BRIDGE_TOKEN` — `InjectionToken<MfeBridgeHandle>`
-- `provideHostBridge(options): EnvironmentProviders` where `options` is `Omit<CreateHostBridgeOptions, 'bus' | 'appId'>` (you pass `remotes`, optional `stateSync`, `onConflict`)
+- `provideHostBridge(options): EnvironmentProviders` where `options` is `Omit<CreateHostBridgeOptions, 'bus' | 'appId'>` — **`DestroyRef.onDestroy`** calls **`bridge.dispose()`** (0.2.0+)
+- **`injectHostBridge(): MfeBridgeHandle`** — `inject(HOST_BRIDGE_TOKEN)` (0.2.0+)
+- **`provideRemotePlatformBus(): EnvironmentProviders`** — validates **`window.__MFE_BRIDGE__`** and provides **`BUS_TOKEN`** for federated remotes (0.2.0+); optional alternative to a custom remote adapter
 
-`provideHostBridge`’s factory **`inject(BUS_TOKEN)`**, so **`provideBus` must be registered** and resolvable before the host bridge is created (list `provideBus` before `provideHostBridge` in `ApplicationConfig.providers`).
+`provideHostBridge`’s factory **`inject(BUS_TOKEN)`**, so **`provideBus` must be registered** before **`provideHostBridge`** in `ApplicationConfig.providers`.
 
 ### 10.2 Services
 
-- **`BusService`** (`providedIn: 'root'`) — requires `BUS_TOKEN`; else throws with guidance to call `provideBus`.
-  - `publish`, `request`, `messages$(messageName, subscribeOptions?)` → RxJS `Observable` wrapping `subscribe`
-- **`HostBridgeService`** — requires `HOST_BRIDGE_TOKEN`; else throws with guidance to call `provideHostBridge`.
+- **`BusService`** (`providedIn: 'root'`) — requires `BUS_TOKEN`.
+  - `publish`, `request` (overload with optional `ZodType` third arg)
+  - `messages$(messageName, subscribeOptions?)` → **`Observable<MessageBase>`** (0.2.1)
+  - `observeAll$()`, `registerBeforeDeliver()`, `dispose()` (0.2.0+)
+- **`HostBridgeService`** — requires `HOST_BRIDGE_TOKEN`.
   - `tryPublish`, `getBus()`
 
 ### 10.3 Suggested `app.config.ts` shape
 
-Use one shared **`validators`** map for every `messageName` the shell and remotes may exchange. Host `appId` should match how you intend the host subscriber id to work (often the literal shell id, for example `shell-host`).
+Use one shared **`validators`** map for every `messageName` the shell and remotes may exchange. Host **`appId`** / **`defaultSubscriberId`** should match the shell’s **`subscribe({ subscriberId })`** identity.
 
-Register **narrow Zod** schemas for each topic (extend base message schemas).
-
-Optional: pass `TopicRegistry` for ACLs, `registry` on `createBus` via `provideBus`.
+Register **narrow Zod** schemas per topic (extend base schemas from `/schemas`). Optional **`TopicRegistry`** via `registry` on `provideBus`.
 
 ### 10.4 Boot order and HMR
 
-If `createHostBridge` runs twice with default `onConflict: 'throw'` (for example double bootstrap in dev), you get `HostBridgeError`. Use `'return-existing'` with stable options, or `'replace'` during development, intentionally disposing the old bus if needed.
+If `createHostBridge` runs twice with default `onConflict: 'throw'`, you get `HostBridgeError`. This repo uses **`onConflict: 'return-existing'`**. Avoid registering **`provideBus`** on a short-lived injector if the bus must survive route changes — root **`ApplicationConfig`** is correct for the shell.
 
-### 10.5 Minimal Angular examples
+### 10.5 This monorepo — host `app.config.ts` (`main-host`)
 
-**Host `ApplicationConfig`** — `provideBus` must appear **before** `provideHostBridge` in the `providers` array. The example uses an empty validator map plus `allowUnregisteredMessageNames` so the snippet stays small; production hosts should register real Zod schemas per `messageName` (see §4.3).
-
-```typescript
-import { ApplicationConfig } from '@angular/core';
-import { provideBus, provideHostBridge } from '@lkovari/microfrontend-platform-communication/angular';
-
-export const appConfig: ApplicationConfig = {
-  providers: [
-    provideBus({
-      appId: 'shell-host',
-      defaultSubscriberId: 'shell-host',
-      validators: {},
-      allowUnregisteredMessageNames: true,
-      dispatch: 'microtask',
-    }),
-    provideHostBridge({
-      remotes: ['remote-orders', 'remote-profile'],
-      onConflict: 'return-existing',
-    }),
-  ],
-};
-```
-
-**Remote: resolve the shared bus** — inject or construct a small service that reads **`window.__MFE_BRIDGE__`** only in the browser and uses **`isValidMfeBridgeHandle`** from **`core`** as a type guard before **`getBus()`**.
+Real wiring: `nx-mf-df/apps/main-host/src/app/app.config.ts`.
 
 ```typescript
-import { Injectable, inject, PLATFORM_ID } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
-import { isValidMfeBridgeHandle } from '@lkovari/microfrontend-platform-communication/core';
-import type { Bus } from '@lkovari/microfrontend-platform-communication/core';
-
-@Injectable({ providedIn: 'root' })
-export class RemotePlatformBus {
-  private readonly platformId = inject(PLATFORM_ID);
-
-  getSharedBus(): Bus {
-    if (!isPlatformBrowser(this.platformId)) {
-      throw new Error('Shared platform bus is only available in the browser');
-    }
-    const handle = window.__MFE_BRIDGE__;
-    if (!isValidMfeBridgeHandle(handle)) {
-      throw new Error('Host bridge is not available or invalid');
-    }
-    return handle.getBus();
-  }
-}
+provideBus({
+  appId: SHELL_HOST_ID,              // 'main-host'
+  defaultSubscriberId: SHELL_HOST_ID,
+  dispatch: 'microtask',
+  validators: platformMessagingValidators,
+  dedupe: { enabled: true, windowMs: 5000 },
+  registry: createPlatformMessagingTopicRegistry(),
+  allowUnregisteredMessageNames: false,
+}),
+provideHostBridge({
+  remotes: [MF_REMOTE_A_ID, MF_REMOTE_B_ID, MF_REMOTE_C_ID],
+  onConflict: 'return-existing',
+}),
+{ provide: PLATFORM_PARTICIPANT_ID, useValue: SHELL_HOST_ID },
+providePlatformMessageListenerBootstrap(),
+provideDemoShellH2rQueryRemoteHandlerBootstrap(),
 ```
 
-Subscribe with **`{ subscriberId: 'remote-orders' }`** (or your remote id) when you need targeted delivery from the host (see §6 and §7).
+Validators and registry live in **`@nx-mf-df/contracts-platform-messaging`** (`platformMessagingValidators`, `createPlatformMessagingTopicRegistry()`).
+
+### 10.6 This monorepo — remote / federated code
+
+Federated remotes (**`mf_remote_*`**) do **not** call **`provideBus`**. They use **`RemotePlatformBusService`** (`common-ui-lib`), which polls **`window.__MFE_BRIDGE__`** via **`getUsableWindowBridge()`** and exposes **`getSharedBus()`**, **`tryPublish()`**, **`getHostAppId()`**, **`getRemoteTargets()`**.
+
+**`PLATFORM_PARTICIPANT_ID`** is set per app (`mf_remote_a`, …) for standalone dev servers. **`PlatformMessageListenerService`** resolves **`subscriberId`** from the route (`/mf_remote_a`, …) or that token; the history panel header shows **`viewingParticipantId`** (e.g. `Platform messages · mf_remote_a`).
+
+**`MessageSenderService`:** host path uses **`HOST_BRIDGE_TOKEN.tryPublish`**; remote path uses **`RemotePlatformBusService.tryPublish`**. Only **`accepted: true`** appends to session replay storage.
+
+**Optional library helper:** `provideRemotePlatformBus()` instead of **`RemotePlatformBusService`** if you prefer **`BUS_TOKEN`** injection without polling — not used in this repo today.
 
 ---
 
@@ -398,16 +421,20 @@ Subscribe with **`{ subscriberId: 'remote-orders' }`** (or your remote id) when 
 Remotes loaded into the **same** page runtime as the shell should **not** construct an isolated bus for cross-MFE traffic. Instead:
 
 1. After shell bootstrap, read `window.__MFE_BRIDGE__`.
-2. Prefer `isValidMfeBridgeHandle` before use.
-3. Use **`handle.getBus()`** for `publish` / `subscribe` / `request`, **or** `tryPublish` if you must avoid throws (validation failures become `Nack`).
+2. Prefer **`isValidMfeBridgeHandle`** or this repo’s **`getUsableWindowBridge()`** before use.
+3. Use **`handle.getBus()`** for `publish` / `subscribe` / `request`, **or** `tryPublish` if you must avoid throws (validation → **`Nack`** with **`errorCode: 'delivery'`**, dedupe → **`'dedupe'`**).
 
-**`subscriberId` contract:** When calling `subscribe`, pass `{ subscriberId: '<remote-id>' }` where `<remote-id>` matches an entry in the host’s `remotes` array and matches what the host uses in `target` for directed messages.
+**`subscriberId` contract:** Pass `{ subscriberId: '<remote-id>' }` matching host **`provideHostBridge({ remotes })`** and **`target`** on directed messages. This repo uses **`mf_remote_a`**, **`mf_remote_b`**, **`mf_remote_c`**.
 
-**Validators:** The remote’s runtime uses the **same** `Bus` instance as the host; validation schemas are whatever the host configured when creating the bus. Remotes must send messages that satisfy those schemas (deploy **compatible** contract versions; use `messageVersion` + registry bounds for governance).
+**Handlers:** Subscribe with **`(message: MessageBase) => void`** and **`yourSchema.safeParse(message)`** — see **`registerPlatformMessageHandler`** in `contracts-platform-messaging`.
 
-If a remote is a **standalone** deployment with no shell (dev server only), you may temporarily `provideBus` locally for local testing, understanding that this bus will not see production shell traffic.
+**Request–response demo:** Shell **`DemoShellH2rQuerySuiteComponent`** calls **`bus.request(req, 120_000, demoShellH2rQueryResultSchema)`**. Remotes handle **`demo:shell:h2r:query`** via **`DemoShellH2rQueryRemoteHandlerService`**.
 
-For a concrete provider ordering and remote access pattern, see **§10.5**.
+**Validators:** Remotes share the host **`Bus`**; schemas are host **`provideBus({ validators })`** only.
+
+**Standalone remote dev (no shell):** Bridge unavailable banner; no local **`provideBus`** in this PoC.
+
+See **§10.5–10.6** for file paths.
 
 ---
 
@@ -427,8 +454,8 @@ If the request’s **`publish`** leg is swallowed by **`onDispatchError`** or th
 
 ## 13. React and Vue (same bus semantics)
 
-- **React** (`@lkovari/microfrontend-platform-communication/react`): **`BusContext`**, **`BusProvider`** (props are `CreateBusOptions` plus `children`), **`HostBridgeProvider`** (`remotes`, optional `stateSync`, `onConflict`, `children`), **`useBus`**, **`useSubscribe(messageName, handler, subscribeOptions?)`**, **`usePublish()`** returning a stable `publish` callback. `HostBridgeProvider` calls `useBus()` then `createHostBridge` in `useEffect`, disposes on cleanup; effect dependencies include `JSON.stringify(remotes)` so remotes array changes remount the bridge.
-- **Vue** (`@lkovari/microfrontend-platform-communication/vue`): **`BusKey`**, **`HostBridgeKey`** injection keys; **`createBusPlugin(options)`** must install **before** **`createHostBridgePlugin(options)`**; **`useBus()`**, **`useSubscribe(messageName, handler, subscribeOptions?)`** (subscribe on `onMounted`, unsubscribe on `onUnmounted`).
+- **React** (`@lkovari/microfrontend-platform-communication/react`): **`BusProvider`**, **`HostBridgeProvider`**, **`useBus`**, **`useSubscribe(messageName, handler, subscribeOptions?)`** — handler receives **`MessageBase`** (narrow with Zod), **`usePublish()`**.
+- **Vue** (`@lkovari/microfrontend-platform-communication/vue`): **`createBusPlugin`** before **`createHostBridgePlugin`**; **`useSubscribe`** same **`MessageBase`** contract as core.
 
 Same **host vs remote** rules: one shared bus per page coordination layer. Non-Angular remotes in the same page still use **`window.__MFE_BRIDGE__`** / **`getBus()`** unless they are children of a React/Vue provider tree that already owns the bus.
 
@@ -451,8 +478,11 @@ Same **host vs remote** rules: one shared bus per page coordination layer. Non-A
 6. **Remotes:** resolve `window.__MFE_BRIDGE__`, use `getBus()` or `tryPublish`; use **`handle.appId`** / **`handle.remotes`** when choosing **`target`** (**§7**).
 7. Use **`target`** only when you need point-to-point delivery on a shared bus.
 8. For request–response, wire **`causationId`** to the request’s **`messageId`**.
-9. If you use **`onDispatchError`**, remember failed **`publish`** inside **`request`** leaves the waiter active until **timeout** (§5.1); handle or avoid that combination for invalid requests.
-10. Dispose bridges and buses on teardown in tests or micro-frontend unload if you create them manually.
+9. If you use **`onDispatchError`**, set **`failFastOnDispatchError: true`** on **`provideBus`** when **`request()`** should reject immediately on publish failure (§5.1).
+10. Handle **`tryPublish`** **`errorCode: 'dedupe'`** when dedupe is enabled; do not treat as success.
+11. **`subscribe` / `messages$`:** narrow **`MessageBase`** with Zod per topic (0.2.1).
+12. **`nx-mf-df`:** apply the **pnpm patch** (§1.1) before Native Federation builds.
+13. Angular **`provideBus` / `provideHostBridge`** auto-**`dispose()`** on injector destroy (0.2.0+); keep host providers at app root.
 
 ---
 
@@ -473,12 +503,46 @@ Published code is built from **`mfe-platform-communication/`**:
 
 | Need | Import from |
 |------|----------------|
-| `createBus`, `Bus`, `TopicRegistry`, `createHostBridge`, errors | `@lkovari/microfrontend-platform-communication/core` |
+| `createBus`, `Bus`, `attemptPublish`, `PublishOutcome`, `TopicRegistry`, `createHostBridge`, `ObservabilityAdapter`, `ConsoleObservabilityAdapter`, errors | `@lkovari/microfrontend-platform-communication/core` |
 | Message types, `AckResult` | `@lkovari/microfrontend-platform-communication/contracts` |
 | Zod schemas | `@lkovari/microfrontend-platform-communication/schemas` |
 | All three above | `@lkovari/microfrontend-platform-communication` (root) |
-| Angular providers, `injectBus`, services | `@lkovari/microfrontend-platform-communication/angular` |
+| Angular providers, `injectBus`, `injectHostBridge`, `provideRemotePlatformBus`, services | `@lkovari/microfrontend-platform-communication/angular` |
 | React adapters | `@lkovari/microfrontend-platform-communication/react` |
 | Vue plugins and composables | `@lkovari/microfrontend-platform-communication/vue` |
 
-This document, together with **`mfe-platform-communication/test/`**, is sufficient to reproduce correct **Angular host** and **remote** wiring against **@lkovari/microfrontend-platform-communication@^0.2.1** without reading a README.
+---
+
+## 18. `nx-mf-df` project map (this monorepo)
+
+| Concern | Location |
+|---------|----------|
+| Package version + patch | `nx-mf-df/package.json`, `pnpm-workspace.yaml`, `patches/@lkovari__…@0.2.1.patch` |
+| Participant IDs | `libs/contracts-platform-messaging/src/lib/participant-ids.ts` (`main-host`, `mf_remote_*`) |
+| Validators + `TopicRegistry` | `libs/contracts-platform-messaging/src/lib/platform-messaging-bus-config.ts` |
+| Domain schemas / factories | `libs/contracts-platform-messaging/src/lib/platform-message/`, `demo-shell-h2r-query/` |
+| Handler registration helper | `libs/contracts-platform-messaging/src/lib/feature-handler.template.ts` |
+| Host `ApplicationConfig` | `apps/main-host/src/app/app.config.ts` |
+| Remote `ApplicationConfig` (no `provideBus`) | `apps/mf_remote_*/src/app/app.config.ts` |
+| Bridge polling + `tryPublish` | `libs/common-ui-lib/.../remote-platform-bus.service.ts`, `mfe-window-bridge.util.ts` |
+| Send path | `message-sender.service.ts` |
+| Listen + history UI | `platform-message-listener.service.ts`, `platform-message-history-panel.component.*` |
+| Demo query UI + `request` | `demo-shell-h2r-query-suite.component.ts`, `demo-query-queue.service.ts` |
+| Remote query handler | `demo-shell-h2r-query-remote-handler.service.ts` |
+| Session replay (late subscribe) | `platform-message-replay.storage.ts` |
+| Hungarian overview | [`nx-mf-comm-info.md`](nx-mf-comm-info.md) |
+| Upgrade changelog | [`CHANGELOG-2026-05-24.md`](CHANGELOG-2026-05-24.md) |
+
+### Registered topics in this repo
+
+| `messageName` | Publishers (registry) | Subscribers |
+|---------------|----------------------|-------------|
+| `platform.message.v1` | all participants | all participants |
+| `demo:shell:h2r:query` | `main-host` | `mf_remote_a/b/c` |
+| `demo:shell:h2r:query:result` | remotes | `main-host` |
+
+Native Federation: remotes expose a root component into **`main-host`** routes; one tab, one bus, one **`window.__MFE_BRIDGE__`**.
+
+---
+
+This document, together with the library’s published tests and **§18**, is sufficient to reproduce **Angular host + federated remote** wiring in this monorepo against **@lkovari/microfrontend-platform-communication@^0.2.1**.

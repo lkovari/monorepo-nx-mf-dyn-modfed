@@ -18,7 +18,7 @@ export class Home {
   protected readonly platformCommunicationPackage =
     '@lkovari/microfrontend-platform-communication';
 
-  protected readonly platformCommunicationVersion = '0.3.2';
+  protected readonly platformCommunicationVersion = '0.4.0';
 
   protected readonly demoQueryPurpose =
     'Send a host-to-remote query over the bus and wait for the correlated result — exercises request() with expectedResult.';
