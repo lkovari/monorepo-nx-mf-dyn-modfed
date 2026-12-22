@@ -7,10 +7,10 @@
     "@angular/forms": "^21.2.0",
     "@angular/router": "^21.2.0",
     "@lkovari/microfrontend-platform-communication": "^0.4.0",
+    "@nx-mf-df/contracts-platform-messaging": "0.0.1",
     "@primeuix/themes": "^2.0.0",
     "primeng": "^21.0.0",
-    "rxjs": "^7.8.0",
-    "zod": "^3.23.8"
+    "rxjs": "^7.8.0"
   },
   "sideEffects": false
 }
